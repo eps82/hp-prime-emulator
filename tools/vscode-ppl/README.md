@@ -12,7 +12,12 @@ A zero-dependency VS Code extension that pairs VS Code (and AI coding assistants
   - Compiler-backed semantic highlighting.
 - **Native VS Code Debugging (`ppl dap`)**:
   - Set gutter breakpoints in `.hpprgm` / `.ppl` files and press **`F5`** (no `launch.json` required, or customize via `type: "hp-prime-ppl"`).
-  - Supports Step Over (`F10`), Step Into (`F11`), Step Out (`Shift+F11`), Continue (`F5`), Call Stack, Locals/Globals Variables view, Watch/Hover variable inspection, and live Debug Console output.
+  - By default (`"panel": true`), debugging streams the live 320×240 screen and routes keypad/touch/dialog input directly through the **docked HP Prime Calculator side panel** — no external window or Alt+Tab needed.
+  - Supports Step Over (`F10`), Step Into (`F11`), Step Out (`Shift+F11`), Continue (`F5`), Pause, Call Stack, Locals/Globals Variables view, Watch/Hover variable inspection, and live Debug Console output.
+- **Embedded Photorealistic HP Prime Side Panel (`ppl serve`)**:
+  - Click the **HP Prime** icon in the Activity Bar (or press **`Alt+Shift+E`**) to run your active PPL file inside an embedded, proportioned `381×797` HP Prime G1 calculator right inside VS Code.
+  - Drag the view into the **Secondary Side Bar** (right side) to keep your code and live calculator side-by-side in one window.
+  - Supports all 51 clickable keys (with blue Shift and orange Alpha legends + D-pad), LCD touch/mouse (`MOUSE`), PC keyboard forwarding, `MSGBOX`/`INPUT`/`CHOOSE` overlays, and a **Skin / LCD** toggle.
 - **Run & Emulator Integration**:
   - **Run in Emulator Window (GUI)** (`Alt+Shift+R`) — launches the standalone 320×240 emulator window directly with no step limit.
   - **Run Headless** (`Alt+Shift+H`) — runs non-interactive `PRINT`/`RETURN` programs via `ppl run --json`.

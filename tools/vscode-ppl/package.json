@@ -15,6 +15,8 @@
   "activationEvents": [
     "onLanguage:ppl",
     "onDebug:hp-prime-ppl",
+    "onView:hpPrimePpl.calculatorView",
+    "onCommand:hpPrimePpl.runInPanel",
     "onCommand:hpPrimePpl.openCalculator",
     "onCommand:hpPrimePpl.deviceDetect",
     "onCommand:hpPrimePpl.deviceScreenshot",
@@ -44,6 +46,24 @@
         "path": "./syntaxes/ppl.tmLanguage.json"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "hpPrimePplContainer",
+          "title": "HP Prime",
+          "icon": "media/calc-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "hpPrimePplContainer": [
+        {
+          "type": "webview",
+          "id": "hpPrimePpl.calculatorView",
+          "name": "HP Prime Calculator"
+        }
+      ]
+    },
     "breakpoints": [
       {
         "language": "ppl"
@@ -80,9 +100,15 @@
                 "description": "Pause on the first statement of the program.",
                 "default": false
               },
+              "panel": {
+                "type": "boolean",
+                "description": "Stream the live 320x240 display and keypad into the docked VS Code HP Prime side panel while debugging (default: true).",
+                "default": true
+              },
               "gui": {
                 "type": "boolean",
-                "description": "Open the live 320x240 emulator window while debugging (auto-enabled for graphics/WAIT/GETKEY programs)."
+                "description": "Open an external floating 320x240 emulator window instead of the docked side panel.",
+                "default": false
               },
               "angle": {
                 "type": "string",
@@ -144,6 +170,12 @@
         "category": "HP Prime PPL"
       },
       {
+        "command": "hpPrimePpl.runInPanel",
+        "title": "Run in Embedded Calculator Panel",
+        "category": "HP Prime PPL",
+        "icon": "$(device-mobile)"
+      },
+      {
         "command": "hpPrimePpl.runInteractive",
         "title": "Run in Emulator Window (GUI)",
         "category": "HP Prime PPL",
@@ -178,26 +210,37 @@
       },
       {
         "command": "hpPrimePpl.deviceSend",
-        "title": "Send Program to Calculator (Interactive Terminal)",
-        "category": "HP Prime Device"
+        "title": "Send to Calculator (Create or Replace)",
+        "category": "HP Prime Device",
+        "icon": "$(cloud-upload)"
       }
     ],
     "menus": {
       "editor/title": [
         {
           "when": "editorLangId == ppl",
-          "command": "hpPrimePpl.runInteractive",
+          "command": "hpPrimePpl.runInPanel",
           "group": "navigation@1"
         },
         {
           "when": "editorLangId == ppl",
-          "command": "hpPrimePpl.runHeadless",
+          "command": "hpPrimePpl.runInteractive",
           "group": "navigation@2"
         },
         {
           "when": "editorLangId == ppl",
-          "command": "hpPrimePpl.checkFile",
+          "command": "hpPrimePpl.runHeadless",
           "group": "navigation@3"
+        },
+        {
+          "when": "editorLangId == ppl",
+          "command": "hpPrimePpl.checkFile",
+          "group": "navigation@4"
+        },
+        {
+          "when": "editorLangId == ppl",
+          "command": "hpPrimePpl.deviceSend",
+          "group": "navigation@5"
         }
       ],
       "editor/context": [
@@ -257,6 +300,11 @@
       }
     ],
     "keybindings": [
+      {
+        "command": "hpPrimePpl.runInPanel",
+        "key": "alt+shift+e",
+        "when": "editorLangId == ppl"
+      },
       {
         "command": "hpPrimePpl.runInteractive",
         "key": "alt+shift+r",

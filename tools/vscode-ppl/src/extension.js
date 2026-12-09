@@ -15,6 +15,7 @@ const {
   usesInteractiveOrGraphics,
 } = require('./pplRunner');
 const { PplLspClient } = require('./lspClient');
+const { CalculatorPanelProvider } = require('./calculatorPanel');
 
 /** @type {vscode.DiagnosticCollection} */
 let diagnosticCollection;
@@ -26,6 +27,10 @@ let statusBarItem;
 let extensionRoot;
 /** @type {PplLspClient | null} */
 let lspClient = null;
+/** @type {CalculatorPanelProvider | null} */
+let calcPanelProvider = null;
+/** Remember the calculator program name chosen per file path. */
+const rememberedProgramNames = new Map();
 
 /**
  * Get extension settings and resolved `ppl` executable path.
@@ -242,6 +247,16 @@ async function runHeadless(opts = {}) {
         prompt: 'Function arguments in PPL syntax (leave empty for none)',
         placeHolder: '50, {1, 2}',
       })) || '';
+  } else {
+    const sig = detectDefaultEntrySignature(doc.getText(), doc.uri.fsPath);
+    if (sig && sig.params.length > 0) {
+      const input = await vscode.window.showInputBox({
+        prompt: `Arguments for ${sig.name}(${sig.params.join(', ')}) in PPL syntax`,
+        placeHolder: sig.params.map(() => '0').join(', '),
+      });
+      if (input === undefined) return;
+      progArgs = input;
+    }
   }
 
   const settings = getSettings();
@@ -292,7 +307,16 @@ async function runInteractive() {
   if (!doc) return;
 
   const settings = getSettings(doc.uri.fsPath);
-  const entry = detectDefaultEntry(doc.getText(), doc.uri.fsPath);
+  const sig = detectDefaultEntrySignature(doc.getText(), doc.uri.fsPath);
+  let progArgs = '';
+  if (sig && sig.params.length > 0) {
+    const input = await vscode.window.showInputBox({
+      prompt: `Arguments for ${sig.name}(${sig.params.join(', ')}) in PPL syntax`,
+      placeHolder: sig.params.map(() => '0').join(', '),
+    });
+    if (input === undefined) return;
+    progArgs = input.trim();
+  }
   const args = [
     'gui',
     doc.uri.fsPath,
@@ -306,8 +330,11 @@ async function runInteractive() {
   // Passing `--entry` tells `ppl gui` to launch the lightweight standalone
   // 320x240 emulator window directly (with no 1M-step IDE cap) instead of
   // opening the full original desktop IDE.
-  if (entry) {
-    args.push('--entry', entry);
+  if (sig) {
+    args.push('--entry', sig.name);
+  }
+  if (progArgs) {
+    args.push('--args', progArgs);
   }
   if (settings.engine === 'native' || settings.engine === 'firmware') {
     args.push('--engine', settings.engine);
@@ -457,17 +484,24 @@ async function devicePrograms() {
 }
 
 /**
- * Launch `ppl device send <NAME> <FILE>` in an interactive VS Code terminal
- * so the user explicitly reviews and types the mandatory confirmation prompt.
+ * Send the active PPL program to the physical HP Prime over USB:
+ *  - If the program already exists on the calculator: prepares a backed-up
+ *    replacement (`ppl device --json replace prepare`), asks the user for
+ *    explicit confirmation bound to the exact source, and runs
+ *    `ppl device --json replace apply --operation-id <id> --yes`.
+ *  - If the program does not exist yet: launches `ppl device send <NAME> <FILE>`
+ *    in an interactive VS Code terminal so the user confirms creation.
  */
 async function deviceSend() {
   const doc = await getActivePplDocument(true);
   if (!doc) return;
 
-  const suggested = suggestProgramName(doc.uri.fsPath);
-  const name = await vscode.window.showInputBox({
+  const frozenText = doc.getText();
+  const suggested =
+    rememberedProgramNames.get(doc.uri.fsPath) || suggestProgramName(doc.uri.fsPath);
+  const nameInput = await vscode.window.showInputBox({
     prompt:
-      'Target program name on calculator (1-16 chars [A-Za-z0-9_], starts with a letter; never overwrites existing)',
+      'Target program name on HP Prime (1-16 chars [A-Za-z0-9_], starts with a letter)',
     value: suggested,
     validateInput: (val) => {
       if (!/^[A-Za-z][A-Za-z0-9_]{0,15}$/.test(val.trim())) {
@@ -476,16 +510,133 @@ async function deviceSend() {
       return null;
     },
   });
-  if (!name) return;
+  if (!nameInput) return;
 
-  const settings = getSettings();
-  const terminal = vscode.window.createTerminal({
-    name: `HP Prime Send: ${name.trim()}`,
-    cwd: settings.workspaceRoot || path.dirname(doc.uri.fsPath),
-    shellPath: settings.executable,
-    shellArgs: ['device', 'send', name.trim(), doc.uri.fsPath],
-  });
-  terminal.show();
+  const targetName = nameInput.trim();
+  rememberedProgramNames.set(doc.uri.fsPath, targetName);
+
+  const settings = getSettings(doc.uri.fsPath);
+  const cwd = settings.workspaceRoot || path.dirname(doc.uri.fsPath);
+
+  outputChannel.show(true);
+  outputChannel.appendLine(
+    `\n--- HP Prime Send: ${targetName} (${path.basename(doc.uri.fsPath)}) ---`
+  );
+
+  // Step 1: Prepare replacement (100% read-only on the calculator; backs up if present).
+  const prepRes = await vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: `HP Prime: Checking "${targetName}" on calculator...`,
+      cancellable: false,
+    },
+    () =>
+      execPpl(
+        settings.executable,
+        ['device', '--json', 'replace', 'prepare', targetName, doc.uri.fsPath],
+        { cwd, timeoutMs: 120000 }
+      )
+  );
+
+  if (prepRes.spawnError) {
+    notifyMissingExecutable(settings.executable);
+    return;
+  }
+
+  const prepJson = parseJsonReport(prepRes.stdout);
+
+  // Case A: Program already exists and was backed up cleanly -> confirm & replace.
+  if (prepRes.code === 0 && prepJson && prepJson.operation_id) {
+    if (doc.isDirty || doc.getText() !== frozenText) {
+      vscode.window.showWarningMessage(
+        `HP Prime: "${path.basename(doc.uri.fsPath)}" was edited while preparing replacement. Save and retry.`
+      );
+      return;
+    }
+
+    const opId = prepJson.operation_id;
+    const sizeInfo =
+      prepJson.sizes && typeof prepJson.sizes.utf16_bytes === 'number'
+        ? `${prepJson.sizes.utf16_bytes} UTF-16 bytes`
+        : 'ready';
+    outputChannel.appendLine(
+      `Prepared backed-up replacement: operation=${opId}, size=${sizeInfo}, new_sha256=${prepJson.new_sha256 || ''}`
+    );
+
+    const choice = await vscode.window.showWarningMessage(
+      `Program "${targetName}" already exists on the HP Prime.\n\nA raw backup was saved locally (operation ${opId}). Replace it with the current file (${sizeInfo})?`,
+      { modal: true },
+      'Replace'
+    );
+    if (choice !== 'Replace') {
+      outputChannel.appendLine('Replacement cancelled by user (backup preserved in artifacts/delete).');
+      return;
+    }
+
+    if (doc.isDirty || doc.getText() !== frozenText) {
+      vscode.window.showWarningMessage(
+        `HP Prime: "${path.basename(doc.uri.fsPath)}" changed before applying replacement. Cancelled.`
+      );
+      return;
+    }
+
+    const applyRes = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: `HP Prime: Replacing "${targetName}" on calculator...`,
+        cancellable: false,
+      },
+      () =>
+        execPpl(
+          settings.executable,
+          ['device', '--json', 'replace', 'apply', '--operation-id', opId, '--yes'],
+          { cwd, timeoutMs: 120000 }
+        )
+    );
+
+    if (applyRes.stdout) outputChannel.appendLine(applyRes.stdout.trim());
+    if (applyRes.stderr) outputChannel.appendLine(applyRes.stderr.trim());
+
+    if (applyRes.code === 0) {
+      vscode.window.showInformationMessage(
+        `HP Prime: Replaced "${targetName}" on calculator (verified by readback).`
+      );
+    } else {
+      const applyJson = parseJsonReport(applyRes.stdout);
+      const errMsg =
+        (applyJson && applyJson.error) || applyRes.stderr.trim() || `exit ${applyRes.code}`;
+      vscode.window.showErrorMessage(
+        `HP Prime: Replace failed for "${targetName}" (operation ${opId}): ${errMsg}`
+      );
+    }
+    return;
+  }
+
+  // Case B: Program does not exist yet on the calculator -> create new via `ppl device send`.
+  const errText =
+    (prepJson && typeof prepJson.error === 'string' ? prepJson.error : '') ||
+    prepRes.stderr ||
+    prepRes.stdout ||
+    '';
+  if (/not present on this calculator|absent/i.test(errText)) {
+    outputChannel.appendLine(
+      `"${targetName}" is not on the calculator yet. Opening terminal to create it via \`ppl device send\`...`
+    );
+    const terminal = vscode.window.createTerminal({
+      name: `HP Prime Send: ${targetName}`,
+      cwd,
+      shellPath: settings.executable,
+      shellArgs: ['device', 'send', targetName, doc.uri.fsPath],
+    });
+    terminal.show();
+    return;
+  }
+
+  // Case C: Real error (not connected, busy, compile error, unverified firmware).
+  outputChannel.appendLine(`Send aborted: ${errText.trim() || `exit ${prepRes.code}`}`);
+  vscode.window.showErrorMessage(
+    `HP Prime: Could not send "${targetName}": ${errText.trim() || `exit ${prepRes.code}`}`
+  );
 }
 
 /**
@@ -535,8 +686,8 @@ function activate(context) {
           }
           config.args = input;
         }
-        if (config.gui === undefined && !config.keys) {
-          config.gui = usesInteractiveOrGraphics(text);
+        if (config.panel === undefined && !config.gui && !config.keys) {
+          config.panel = true;
         }
       }
       return config;
@@ -555,13 +706,59 @@ function activate(context) {
     lspClient.start();
   }
 
+  // Embedded photorealistic HP Prime calculator side panel (`ppl serve`)
+  calcPanelProvider = new CalculatorPanelProvider(
+    (docPath) => getSettings(docPath),
+    outputChannel,
+    notifyMissingExecutable
+  );
+  const calcViewDisposable = vscode.window.registerWebviewViewProvider(
+    'hpPrimePpl.calculatorView',
+    calcPanelProvider,
+    { webviewOptions: { retainContextWhenHidden: true } }
+  );
+
+  // Route custom DAP events (`ppl/frame`, `ppl/dialog`) into the docked calculator panel
+  const dapStartListener = vscode.debug.onDidStartDebugSession((session) => {
+    if (
+      session.type === 'hp-prime-ppl' &&
+      session.configuration &&
+      session.configuration.panel &&
+      calcPanelProvider
+    ) {
+      calcPanelProvider.attachDebugSession(session);
+    }
+  });
+  const dapEndListener = vscode.debug.onDidTerminateDebugSession((session) => {
+    if (session.type === 'hp-prime-ppl' && calcPanelProvider) {
+      calcPanelProvider.detachDebugSession(session);
+    }
+  });
+  const dapCustomEventListener = vscode.debug.onDidReceiveDebugSessionCustomEvent((e) => {
+    if (e.session.type !== 'hp-prime-ppl' || !calcPanelProvider) return;
+    if (e.event === 'ppl/frame' && e.body && e.body.png) {
+      calcPanelProvider.postEvent({ type: 'frame', png: e.body.png });
+    } else if (e.event === 'ppl/dialog' && e.body) {
+      calcPanelProvider.postEvent({ type: 'dialog', ...e.body });
+    }
+  });
+
   context.subscriptions.push(
     diagnosticCollection,
     outputChannel,
     statusBarItem,
     dapFactory,
     dapConfigProvider,
+    dapStartListener,
+    dapEndListener,
+    dapCustomEventListener,
+    calcViewDisposable,
     ...lspDisposables,
+    vscode.commands.registerCommand('hpPrimePpl.runInPanel', () => {
+      if (calcPanelProvider) {
+        calcPanelProvider.runActiveFile();
+      }
+    }),
     vscode.commands.registerCommand('hpPrimePpl.checkFile', async () => {
       const doc = await getActivePplDocument(true);
       if (doc) await checkDocument(doc, { showOutput: true });
@@ -634,6 +831,10 @@ function activate(context) {
 }
 
 function deactivate() {
+  if (calcPanelProvider) {
+    calcPanelProvider.stopServer();
+    calcPanelProvider = null;
+  }
   if (lspClient) {
     lspClient.stop();
     lspClient = null;
