@@ -1,0 +1,102 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "HP Prime PPL",
+  "scopeName": "source.ppl",
+  "patterns": [
+    { "include": "#pragma" },
+    { "include": "#cas-block" },
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#symbolic" },
+    { "include": "#based-integers" },
+    { "include": "#numbers" },
+    { "include": "#function-declarations" },
+    { "include": "#keywords" },
+    { "include": "#operator-keywords" },
+    { "include": "#builtins" },
+    { "include": "#system-variables" },
+    { "include": "#constants" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "pragma": {
+      "name": "meta.preprocessor.pragma.ppl",
+      "match": "(?i)^\\s*#pragma\\b.*$"
+    },
+    "cas-block": {
+      "name": "meta.embedded.block.cas.ppl",
+      "begin": "(?i)^\\s*#cas\\b",
+      "beginCaptures": {
+        "0": { "name": "keyword.control.directive.cas.ppl" }
+      },
+      "end": "(?i)^\\s*#end\\b",
+      "endCaptures": {
+        "0": { "name": "keyword.control.directive.cas.ppl" }
+      },
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#numbers" }
+      ]
+    },
+    "comments": {
+      "name": "comment.line.double-slash.ppl",
+      "match": "//.*$"
+    },
+    "strings": {
+      "name": "string.quoted.double.ppl",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.ppl",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "symbolic": {
+      "name": "string.quoted.single.symbolic.ppl",
+      "begin": "'",
+      "end": "'"
+    },
+    "based-integers": {
+      "name": "constant.numeric.integer.based.ppl",
+      "match": "#[0-9A-Fa-f]+(?::\\d+)?[bBoOdDhH]?\\b"
+    },
+    "numbers": {
+      "name": "constant.numeric.float.ppl",
+      "match": "\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b"
+    },
+    "keywords": {
+      "name": "keyword.control.ppl",
+      "match": "(?i)\\b(EXPORT|LOCAL|BEGIN|END|IF|THEN|ELSE|CASE|DEFAULT|IFERR|FOR|FROM|TO|DOWNTO|STEP|DO|WHILE|REPEAT|UNTIL|RETURN|BREAK|CONTINUE|KILL|KEY)\\b"
+    },
+    "operator-keywords": {
+      "name": "keyword.operator.word.ppl",
+      "match": "(?i)\\b(AND|OR|XOR|NOT|MOD|DIV)\\b"
+    },
+    "function-declarations": {
+      "match": "(?i)\\b(EXPORT)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+      "captures": {
+        "1": { "name": "keyword.control.ppl" },
+        "2": { "name": "entity.name.function.ppl" }
+      }
+    },
+    "builtins": {
+      "name": "support.function.builtin.ppl",
+      "match": "(?i)\\b(PRINT|MSGBOX|INPUT|CHOOSE|WAIT|GETKEY|ISKEYDOWN|MOUSE|FREEZE|TICKS|RECT|RECT_P|LINE|LINE_P|ARC|ARC_P|PIXON|PIXON_P|GETPIX|GETPIX_P|TEXTOUT|TEXTOUT_P|BLIT|BLIT_P|DIMGROB|DIMGROB_P|GROBH|GROBH_P|GROBW|GROBW_P|INVERT|INVERT_P|SUBGROB|SUBGROB_P|RGB|STARTAPP|STARTVIEW|EVAL|EXPR|STRING|SIZE|MAKELIST|MAKEMAT|CONCAT|APPEND|SORT|POS|MID|LEFT|RIGHT|INSTRING|ASC|CHAR|REPLACE|LOWER|UPPER|SIN|COS|TAN|ASIN|ACOS|ATAN|SINH|COSH|TANH|SQRT|ABS|SIGN|FLOOR|CEILING|ROUND|TRUNCATE|IP|FP|MIN|MAX|MOD|LN|LOG|EXP|ALOG|RANDOM|RANDINT|RANDSEED|RANDNORM|TYPE|ERRMSG|ERRNUM|CHECK|UNCHECK|EDITLIST|EDITMAT|DRAW|DRAWMENU|FILLPOLY|FILLPOLY_P)\\b"
+    },
+    "system-variables": {
+      "name": "variable.language.system.ppl",
+      "match": "\\b(?:G[0-9]|L[0-9]|M[0-9]|Z[0-9]|Ans|HAngle|HFormat|HDigits|HComplex|Xmin|Xmax|Ymin|Ymax|Xtick|Ytick|Axes|GridLines)\\b"
+    },
+    "constants": {
+      "name": "constant.language.ppl",
+      "match": "[πⅈℯ∞θ]"
+    },
+    "operators": {
+      "name": "keyword.operator.ppl",
+      "match": ":=|==|<>|!=|<=|>=|▶|≠|≤|≥|×|÷|√|[+\\-*/^=<>]"
+    }
+  }
+}

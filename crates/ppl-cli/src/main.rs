@@ -35,6 +35,10 @@ enum Command {
     Capture(cmd::capture::CaptureOpts),
     /// Run an interactive step debugger.
     Debug(cmd::debug::DebugOpts),
+    /// Run the Language Server Protocol (LSP) server over stdio.
+    Lsp(cmd::lsp::LspOpts),
+    /// Run the Debug Adapter Protocol (DAP) server over stdio.
+    Dap(cmd::dap::DapOpts),
     /// Launch the native graphical calculator window.
     Gui(cmd::gui::GuiOpts),
     /// Open the calculator alone in a borderless window (IDE on demand).
@@ -60,6 +64,8 @@ const SUBCOMMANDS: &[&str] = &[
     "calc",
     "show",
     "debug",
+    "lsp",
+    "dap",
     "device",
     "compare",
     "differential",
@@ -180,6 +186,8 @@ fn main() -> ExitCode {
         Command::Differential(o) => cmd::differential::run(o),
         Command::Capture(o) => cmd::capture::run(o),
         Command::Debug(o) => cmd::debug::run(o),
+        Command::Lsp(o) => cmd::lsp::run(o),
+        Command::Dap(o) => cmd::dap::run(o),
         Command::Gui(o) => cmd::gui::run(o),
         Command::Calc(o) => cmd::gui::calc(o),
         Command::Show(o) => cmd::gui::show(o),

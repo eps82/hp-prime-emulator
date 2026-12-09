@@ -1,0 +1,341 @@
+{
+  "name": "hp-prime-ppl",
+  "displayName": "HP Prime PPL",
+  "description": "Syntax highlighting, diagnostics, headless & interactive emulator execution, and USB device tools for HP Prime PPL programs.",
+  "version": "0.2.0",
+  "publisher": "hp-prime-emulator",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:ppl",
+    "onDebug:hp-prime-ppl",
+    "onCommand:hpPrimePpl.openCalculator",
+    "onCommand:hpPrimePpl.deviceDetect",
+    "onCommand:hpPrimePpl.deviceScreenshot",
+    "onCommand:hpPrimePpl.devicePrograms"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "ppl",
+        "aliases": [
+          "HP Prime PPL",
+          "PPL",
+          "ppl"
+        ],
+        "extensions": [
+          ".hpprgm",
+          ".ppl"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ppl",
+        "scopeName": "source.ppl",
+        "path": "./syntaxes/ppl.tmLanguage.json"
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "ppl"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "hp-prime-ppl",
+        "label": "HP Prime PPL",
+        "languages": [
+          "ppl"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Absolute path to the PPL source file (.hpprgm or .ppl).",
+                "default": "${file}"
+              },
+              "entry": {
+                "type": "string",
+                "description": "Optional exported function name to invoke (defaults to matching EXPORT)."
+              },
+              "args": {
+                "type": "string",
+                "description": "Optional function arguments in PPL syntax, e.g. \"50, {1,2}\"."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause on the first statement of the program.",
+                "default": false
+              },
+              "gui": {
+                "type": "boolean",
+                "description": "Open the live 320x240 emulator window while debugging (auto-enabled for graphics/WAIT/GETKEY programs)."
+              },
+              "angle": {
+                "type": "string",
+                "enum": [
+                  "rad",
+                  "deg",
+                  "grad"
+                ],
+                "default": "rad",
+                "description": "Initial angle mode (HAngle)."
+              },
+              "keys": {
+                "type": "string",
+                "description": "Optional scripted key sequence for GETKEY/WAIT/ISKEYDOWN."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "hp-prime-ppl",
+            "request": "launch",
+            "name": "Debug Current PPL Program",
+            "program": "${file}",
+            "stopOnEntry": false
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "HP Prime PPL: Debug Current Program",
+            "description": "Launch and debug the active HP Prime PPL file via `ppl dap`",
+            "body": {
+              "type": "hp-prime-ppl",
+              "request": "launch",
+              "name": "Debug PPL Program",
+              "program": "^\"\\${file}\"",
+              "stopOnEntry": false
+            }
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "hpPrimePpl.checkFile",
+        "title": "Check Program",
+        "category": "HP Prime PPL",
+        "icon": "$(check)"
+      },
+      {
+        "command": "hpPrimePpl.runHeadless",
+        "title": "Run Headless",
+        "category": "HP Prime PPL",
+        "icon": "$(run)"
+      },
+      {
+        "command": "hpPrimePpl.runHeadlessWithArgs",
+        "title": "Run Headless with Entry/Arguments...",
+        "category": "HP Prime PPL"
+      },
+      {
+        "command": "hpPrimePpl.runInteractive",
+        "title": "Run in Emulator Window (GUI)",
+        "category": "HP Prime PPL",
+        "icon": "$(play)"
+      },
+      {
+        "command": "hpPrimePpl.openCalculator",
+        "title": "Open Calculator Window",
+        "category": "HP Prime PPL",
+        "icon": "$(device-mobile)"
+      },
+      {
+        "command": "hpPrimePpl.debugInTerminal",
+        "title": "Debug in Terminal",
+        "category": "HP Prime PPL",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "hpPrimePpl.deviceDetect",
+        "title": "Detect & Info (Read-Only)",
+        "category": "HP Prime Device"
+      },
+      {
+        "command": "hpPrimePpl.deviceScreenshot",
+        "title": "Capture Screenshot (Read-Only)",
+        "category": "HP Prime Device"
+      },
+      {
+        "command": "hpPrimePpl.devicePrograms",
+        "title": "List Programs (Read-Only)",
+        "category": "HP Prime Device"
+      },
+      {
+        "command": "hpPrimePpl.deviceSend",
+        "title": "Send Program to Calculator (Interactive Terminal)",
+        "category": "HP Prime Device"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "when": "editorLangId == ppl",
+          "command": "hpPrimePpl.runInteractive",
+          "group": "navigation@1"
+        },
+        {
+          "when": "editorLangId == ppl",
+          "command": "hpPrimePpl.runHeadless",
+          "group": "navigation@2"
+        },
+        {
+          "when": "editorLangId == ppl",
+          "command": "hpPrimePpl.checkFile",
+          "group": "navigation@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "when": "editorLangId == ppl",
+          "submenu": "hpPrimePpl.contextMenu",
+          "group": "1_modification"
+        }
+      ],
+      "hpPrimePpl.contextMenu": [
+        {
+          "command": "hpPrimePpl.runInteractive",
+          "group": "1_run@1"
+        },
+        {
+          "command": "hpPrimePpl.runHeadless",
+          "group": "1_run@2"
+        },
+        {
+          "command": "hpPrimePpl.runHeadlessWithArgs",
+          "group": "1_run@3"
+        },
+        {
+          "command": "hpPrimePpl.checkFile",
+          "group": "1_run@4"
+        },
+        {
+          "command": "hpPrimePpl.debugInTerminal",
+          "group": "1_run@5"
+        },
+        {
+          "command": "hpPrimePpl.openCalculator",
+          "group": "2_calc@1"
+        },
+        {
+          "command": "hpPrimePpl.deviceDetect",
+          "group": "3_device@1"
+        },
+        {
+          "command": "hpPrimePpl.deviceScreenshot",
+          "group": "3_device@2"
+        },
+        {
+          "command": "hpPrimePpl.devicePrograms",
+          "group": "3_device@3"
+        },
+        {
+          "command": "hpPrimePpl.deviceSend",
+          "group": "3_device@4"
+        }
+      ]
+    },
+    "submenus": [
+      {
+        "id": "hpPrimePpl.contextMenu",
+        "label": "HP Prime PPL"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "hpPrimePpl.runInteractive",
+        "key": "alt+shift+r",
+        "when": "editorLangId == ppl"
+      },
+      {
+        "command": "hpPrimePpl.runHeadless",
+        "key": "alt+shift+h",
+        "when": "editorLangId == ppl"
+      },
+      {
+        "command": "hpPrimePpl.checkFile",
+        "key": "alt+shift+c",
+        "when": "editorLangId == ppl"
+      }
+    ],
+    "configuration": {
+      "title": "HP Prime PPL",
+      "properties": {
+        "hpPrimePpl.executablePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the `ppl` executable. Leave empty to auto-detect target/release/ppl, target/debug/ppl in the workspace, or `ppl` on PATH."
+        },
+        "hpPrimePpl.enableLsp": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable the built-in `ppl lsp` language server for live diagnostics, autocomplete, hover docs, outline, go-to-definition, and semantic highlighting."
+        },
+        "hpPrimePpl.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically run `ppl check --json` and update Problems when saving a PPL file."
+        },
+        "hpPrimePpl.checkOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically run `ppl check --json` when opening a PPL file."
+        },
+        "hpPrimePpl.engine": {
+          "type": "string",
+          "enum": [
+            "native",
+            "auto",
+            "firmware"
+          ],
+          "default": "native",
+          "description": "Execution/check backend. Use `native` on Windows; `auto` or `firmware` requires Unix + configured G1 firmware."
+        },
+        "hpPrimePpl.angleMode": {
+          "type": "string",
+          "enum": [
+            "rad",
+            "deg",
+            "grad"
+          ],
+          "default": "rad",
+          "description": "Initial angle mode (HAngle) when running or debugging PPL programs."
+        },
+        "hpPrimePpl.guiWindowWidth": {
+          "type": "number",
+          "default": 640,
+          "minimum": 320,
+          "description": "Width of the interactive emulator window launched by `ppl gui`."
+        },
+        "hpPrimePpl.guiWindowHeight": {
+          "type": "number",
+          "default": 480,
+          "minimum": 240,
+          "description": "Height of the interactive emulator window launched by `ppl gui`."
+        },
+        "hpPrimePpl.calcZoom": {
+          "type": "number",
+          "default": 100,
+          "minimum": 50,
+          "maximum": 200,
+          "description": "Zoom percentage for the standalone calculator window (`ppl calc --zoom`)."
+        }
+      }
+    }
+  }
+}

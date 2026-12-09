@@ -2,6 +2,7 @@ pub mod capture;
 pub mod commands;
 pub mod common;
 pub mod compare;
+pub mod dap;
 pub mod debug;
 pub mod device;
 pub mod device_delete;
@@ -12,8 +13,10 @@ pub mod diag_parity;
 pub mod differential;
 pub mod doctor;
 pub mod gui;
+pub mod lsp;
 pub mod parity;
 pub mod run;
+mod stdio_rpc;
 pub mod test;
 
 mod remote;
