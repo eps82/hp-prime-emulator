@@ -612,23 +612,53 @@ async function deviceSend() {
     return;
   }
 
-  // Case B: Program does not exist yet on the calculator -> create new via `ppl device send`.
+  // Case B: Program does not exist yet on the calculator -> create new cleanly via `ppl_programs::create_new`.
   const errText =
     (prepJson && typeof prepJson.error === 'string' ? prepJson.error : '') ||
     prepRes.stderr ||
     prepRes.stdout ||
     '';
   if (/not present on this calculator|absent/i.test(errText)) {
+    if (doc.isDirty || doc.getText() !== frozenText) {
+      vscode.window.showWarningMessage(
+        `HP Prime: "${path.basename(doc.uri.fsPath)}" was edited before upload. Save and retry.`
+      );
+      return;
+    }
+
     outputChannel.appendLine(
-      `"${targetName}" is not on the calculator yet. Opening terminal to create it via \`ppl device send\`...`
+      `"${targetName}" is not on the calculator yet. Creating new program via \`ppl device replace create\`...`
     );
-    const terminal = vscode.window.createTerminal({
-      name: `HP Prime Send: ${targetName}`,
-      cwd,
-      shellPath: settings.executable,
-      shellArgs: ['device', 'send', targetName, doc.uri.fsPath],
-    });
-    terminal.show();
+
+    const createRes = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: `HP Prime: Sending new program "${targetName}" to calculator...`,
+        cancellable: false,
+      },
+      () =>
+        execPpl(
+          settings.executable,
+          ['device', '--json', 'replace', 'create', targetName, doc.uri.fsPath, '--yes'],
+          { cwd, timeoutMs: 120000 }
+        )
+    );
+
+    if (createRes.stdout) outputChannel.appendLine(createRes.stdout.trim());
+    if (createRes.stderr) outputChannel.appendLine(createRes.stderr.trim());
+
+    if (createRes.code === 0) {
+      vscode.window.showInformationMessage(
+        `HP Prime: Sent new program "${targetName}" to calculator (verified by readback).`
+      );
+    } else {
+      const createJson = parseJsonReport(createRes.stdout);
+      const createErr =
+        (createJson && createJson.error) || createRes.stderr.trim() || `exit ${createRes.code}`;
+      vscode.window.showErrorMessage(
+        `HP Prime: Failed to send "${targetName}": ${createErr}`
+      );
+    }
     return;
   }
 

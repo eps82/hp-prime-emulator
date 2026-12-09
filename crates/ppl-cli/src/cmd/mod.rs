@@ -16,6 +16,7 @@ pub mod gui;
 pub mod lsp;
 pub mod parity;
 pub mod run;
+pub mod serve;
 mod stdio_rpc;
 pub mod test;
 

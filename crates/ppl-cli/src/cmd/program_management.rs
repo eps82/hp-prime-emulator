@@ -7,6 +7,13 @@ use std::path::PathBuf;
 pub enum Action {
     /// Inspect exact encoding and size without opening USB.
     Inspect { name: String, file: PathBuf },
+    /// Create a new program on the calculator (refuses if it already exists).
+    Create {
+        name: String,
+        file: PathBuf,
+        #[arg(long)]
+        yes: bool,
+    },
     /// Prepare a backed-up, checked, non-atomic replacement; no device writes.
     Prepare { name: String, file: PathBuf },
     /// Execute one separately authorized plan; never retries or auto-restores.
@@ -37,16 +44,22 @@ pub fn run(options: &DeviceOpts, action: &Action) -> u8 {
             );
         }
         // Validate input before even opening USB.
-        let image = if let Action::Prepare { name, file } = action {
-            let image = ProgramImage::file(name, file)?;
-            image.require_supported()?;
-            Some(image)
-        } else {
-            None
+        let image = match action {
+            Action::Prepare { name, file } | Action::Create { name, file, .. } => {
+                let image = ProgramImage::file(name, file)?;
+                image.require_supported()?;
+                Some(image)
+            }
+            _ => None,
         };
         if matches!(action, Action::Apply { yes: false, .. }) {
             return Err(ppl_programs::refused(
                 "apply requires --yes for exactly this replacement operation",
+            ));
+        }
+        if matches!(action, Action::Create { yes: false, .. }) {
+            return Err(ppl_programs::refused(
+                "create requires --yes for explicit user authorization",
             ));
         }
         if options.control_socket.is_some() {
@@ -82,6 +95,11 @@ pub fn run(options: &DeviceOpts, action: &Action) -> u8 {
                 Action::Verify { operation_id } => M::VerifyReplacement {
                     operation_id: operation_id.clone(),
                 },
+                Action::Create { .. } => {
+                    return Err(ppl_programs::refused(
+                        "create is not supported over --control-socket; run directly",
+                    ));
+                }
                 Action::Inspect { .. } => unreachable!(),
             };
             let response = super::device_control::request(
@@ -101,6 +119,12 @@ pub fn run(options: &DeviceOpts, action: &Action) -> u8 {
             super::device_delete::DEFAULT_DELETE_DIR,
         ));
         match action {
+            Action::Create { .. } => serde_json::to_value(ppl_programs::create_new(
+                &mut prime,
+                image.as_ref().unwrap(),
+                &store,
+            )?)
+            .map_err(ppl_programs::disk),
             Action::Prepare { .. } => serde_json::to_value(ppl_programs::replacement::prepare(
                 &mut prime,
                 image.as_ref().unwrap(),
@@ -131,13 +155,15 @@ pub fn run(options: &DeviceOpts, action: &Action) -> u8 {
             );
             let verified = match action {
                 Action::Inspect { .. } | Action::Prepare { .. } => true,
+                Action::Create { .. } | Action::VerifyUpload { .. } => {
+                    value["state"] == "upload_verified"
+                }
                 Action::Apply { .. } => {
                     value["phase"] == "completed" && value["upload"]["state"] == "upload_verified"
                 }
                 Action::Verify { .. } => {
                     value["phase"] == "completed" && value["new_source_present"] == true
                 }
-                Action::VerifyUpload { .. } => value["state"] == "upload_verified",
             };
             if verified { 0 } else { 5 }
         }
